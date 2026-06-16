@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>DTS Haarlemmermeer 2026</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/tabler-icons.min.css"/>
+<style>
+  :root {
+    --green: #3B6D11; --green-bg: #EAF3DE;
+    --blue: #185FA5; --blue-bg: #E6F1FB;
+    --orange: #854F0B; --orange-bg: #FAEEDA;
+    --gray: #5F5E5A; --gray-bg: #F1EFE8;
+    --red: #E24B4A;
+    --border: rgba(0,0,0,0.12);
+    --text: #1a1a1a; --text2: #5F5E5A;
+    --bg: #ffffff; --bg2: #f5f4f0; --bg3: #eceae4;
+    --radius: 10px; --radius-sm: 7px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #97C459; --green-bg: #27500A;
+      --blue: #85B7EB; --blue-bg: #0C447C;
+      --orange: #EF9F27; --orange-bg: #633806;
+      --gray: #B4B2A9; --gray-bg: #444441;
+      --border: rgba(255,255,255,0.12);
+      --text: #f0ede8; --text2: #B4B2A9;
+      --bg: #1e1d1b; --bg2: #27261f; --bg3: #313029;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+  .app { display: flex; flex-direction: column; height: 100vh; max-width: 480px; margin: 0 auto; }
+
+  /* Topbar */
+  .topbar { padding: 10px 14px 8px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .topbar-title { font-size: 14px; font-weight: 600; }
+  .topbar-sub { font-size: 11px; color: var(--text2); }
+  .status-dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 5px; animation: pulse-green 2s infinite; }
+  @keyframes pulse-green { 0%,100%{opacity:1} 50%{opacity:.4} }
+  #conn-status { font-size: 11px; color: var(--text2); display: flex; align-items: center; }
+
+  /* Tabs */
+  .tabs { display: flex; border-bottom: 0.5px solid var(--border); flex-shrink: 0; }
+  .tab { flex: 1; padding: 9px 4px; font-size: 12px; cursor: pointer; border: none; background: none; color: var(--text2); border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: inherit; }
+  .tab.active { color: var(--text); border-bottom: 2px solid var(--text); font-weight: 600; }
+
+  /* Scrollable content */
+  .view { display: none; flex: 1; overflow-y: auto; }
+  .view.active { display: block; }
+  .view-map { display: none; flex: 1; flex-direction: column; }
+  .view-map.active { display: flex; }
+  .panel { padding: 12px 14px; }
+
+  /* Cards */
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+
+  /* Forms */
+  label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 4px; }
+  .form-row { margin-bottom: 10px; }
+  select, input[type=text] { width: 100%; padding: 9px 11px; font-size: 14px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); font-family: inherit; -webkit-appearance: none; }
+  select:focus, input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+  /* Buttons */
+  .btn { padding: 10px 16px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; border: 0.5px solid var(--border); background: var(--bg2); color: var(--text); font-family: inherit; font-weight: 500; }
+  .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn-danger { background: var(--red); color: #fff; border-color: var(--red); }
+  .btn:active { transform: scale(0.98); }
+
+  /* Badges */
+  .badge { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .b-post { background: var(--blue-bg); color: var(--blue); }
+  .b-way  { background: var(--orange-bg); color: var(--orange); }
+  .b-off  { background: var(--gray-bg); color: var(--gray); }
+  .b-ok   { background: var(--green-bg); color: var(--green); }
+
+  /* Alerts */
+  .alert { padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 8px; }
+  .alert-ok   { background: var(--green-bg); color: var(--green); }
+  .alert-warn { background: var(--orange-bg); color: var(--orange); }
+  .alert-info { background: var(--blue-bg); color: var(--blue); }
+  .alert-err  { background: #FCEBEB; color: #A32D2D; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .stat { background: var(--bg2); border-radius: var(--radius-sm); padding: 8px 6px; text-align: center; }
+  .stat-num { font-size: 20px; font-weight: 700; }
+  .stat-lbl { font-size: 10px; color: var(--text2); margin-top: 1px; }
+
+  /* Zone filter */
+  .zone-bar { display: flex; gap: 5px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 0.5px solid var(--border); flex-shrink: 0; }
+  .zf { padding: 4px 10px; border: 0.5px solid var(--border); border-radius: 20px; font-size: 11px; cursor: pointer; background: var(--bg2); color: var(--text2); font-family: inherit; }
+  .zf.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+  /* Post list rows */
+  .post-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 0.5px solid var(--border); gap: 8px; font-size: 13px; }
+  .zone-header { font-size: 11px; font-weight: 700; padding: 10px 0 4px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; }
+
+  /* Map */
+  #map { flex: 1; }
+
+  /* Schema rows */
+  .schema-row { border-left: 3px solid; border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; background: var(--bg2); }
+  .schema-row .times { display: flex; gap: 12px; margin-top: 5px; font-size: 11px; color: var(--text2); }
+
+  /* My status panel (bottom of map view) */
+  .my-status-bar { background: var(--bg); border-top: 0.5px solid var(--border); padding: 8px 14px; flex-shrink: 0; }
+  .my-status-bar.hidden { display: none; }
+
+  /* Loading overlay */
+  #loading { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; z-index: 9999; }
+  #loading .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div style="font-size:13px;color:var(--text2)">Verbinding maken...</div>
+</div>
+
+<div class="app" id="app" style="display:none">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">DTS Haarlemmermeer 2026</div>
+      <div class="topbar-sub">11 juli · Triathlon parcours</div>
+    </div>
+    <div id="conn-status"><span class="status-dot-live"></span> live</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('mw',this)"><i class="ti ti-user"></i> Medewerker</button>
+    <button class="tab" onclick="switchTab('kaart',this)"><i class="ti ti-map"></i> Kaart</button>
+    <button class="tab" onclick="switchTab('ov',this)"><i class="ti ti-list"></i> Overzicht</button>
+    <button class="tab" onclick="switchTab('schema',this)"><i class="ti ti-clock"></i> Schema</button>
+  </div>
+
+  <!-- MEDEWERKER TAB -->
+  <div id="v-mw" class="view active">
+    <div class="panel">
+      <div id="mw-login" class="card">
+        <div class="form-row">
+          <label>Jouw naam</label>
+          <input type="text" id="inp-naam" placeholder="Voornaam Achternaam" autocomplete="name">
+        </div>
+        <div class="form-row">
+          <label>Rol</label>
+          <select id="inp-rol">
+            <option value="">— Kies jouw rol —</option>
+            <option value="vr">🚦 Verkeersregelaar</option>
+            <option value="er">📋 Eventregelaar</option>
+            <option value="co">📡 Coördinator</option>
+            <option value="mo">🏍️ Motorbegeleider</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Zone (filter)</label>
+          <select id="inp-zone" onchange="filterPostsByZone()">
+            <option value="">— Alle zones —</option>
+            <option value="1">Zone 1 (km 0–14)</option>
+            <option value="2">Zone 2 (km 14–23)</option>
+            <option value="3">Zone 3 (km 23–35)</option>
+            <option value="4">Zone 4 (km 35–45)</option>
+            <option value="5">Zone 5 (km 45–55)</option>
+            <option value="6">Zone 6 (km 55–65)</option>
+            <option value="7">Zone 7 (km 65–75)</option>
+            <option value="8">Zone 8 (km 75–86.5)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Jouw post</label>
+          <select id="inp-post"><option value="">— Selecteer post —</option></select>
+        </div>
+        <button class="btn btn-primary" style="width:100%" onclick="startMedewerker()">
+          <i class="ti ti-login"></i> Inloggen & GPS starten
+        </button>
+      </div>
+
+      <div id="mw-status" style="display:none">
+        <div id="mw-alert" class="alert alert-info"><i class="ti ti-info-circle"></i> GPS wordt opgestart...</div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div>
+              <div style="font-weight:600;font-size:15px" id="mw-naam-disp"></div>
+              <div style="font-size:12px;color:var(--text2)" id="mw-rol-disp"></div>
+            </div>
+            <div id="mw-badge-disp"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px">
+            <span style="color:var(--text2)">Post</span><span id="mw-post-disp" style="font-weight:500"></span>
+            <span style="color:var(--text2)">Zone</span><span id="mw-zone-disp"></span>
+            <span style="color:var(--text2)">Km-punt</span><span id="mw-km-disp"></span>
+            <span style="color:var(--text2)">Afstand tot post</span><span id="mw-dist-disp">—</span>
+            <span style="color:var(--text2)">GPS nauwkeurigheid</span><span id="mw-acc-disp">—</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="btn" style="flex:1;font-size:13px" onclick="switchToMapAndZoom()"><i class="ti ti-focus-2"></i> Toon op kaart</button>
+            <button class="btn btn-danger" style="flex:1;font-size:13px" onclick="stopMedewerker()"><i class="ti ti-logout"></i> Uitloggen</button>
+          </div>
+        </div>
+        <div id="mw-mini-map" style="height:200px;border-radius:var(--radius);overflow:hidden;border:0.5px solid var(--border)"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KAART TAB -->
+  <div id="v-kaart" class="view-map">
+    <div class="zone-bar" id="map-zone-bar">
+      <button class="zf active" onclick="setMapZone(0,this)">Alle</button>
+      <button class="zf" onclick="setMapZone(1,this)">Z1</button>
+      <button class="zf" onclick="setMapZone(2,this)">Z2</button>
+      <button class="zf" onclick="setMapZone(3,this)">Z3</button>
+      <button class="zf" onclick="setMapZone(4,this)">Z4</button>
+      <button class="zf" onclick="setMapZone(5,this)">Z5</button>
+      <button class="zf" onclick="setMapZone(6,this)">Z6</button>
+      <button class="zf" onclick="setMapZone(7,this)">Z7</button>
+      <button class="zf" onclick="setMapZone(8,this)">Z8</button>
+    </div>
+    <div id="map"></div>
+    <div class="my-status-bar hidden" id="map-status-bar">
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:13px">
+        <span id="map-status-naam" style="font-weight:600"></span>
+        <span id="map-status-badge"></span>
+      </div>
+      <div style="font-size:11px;color:var(--text2);margin-top:2px" id="map-status-detail"></div>
+    </div>
+  </div>
+
+  <!-- OVERZICHT TAB -->
+  <div id="v-ov" class="view">
+    <div class="zone-bar">
+      <button class="zf active" onclick="setOvZone(0,this)">Alle</button>
+      <button class="zf" onclick="setOvZone(1,this)">Zone 1</button>
+      <button class="zf" onclick="setOvZone(2,this)">Zone 2</button>
+      <button class="zf" onclick="setOvZone(3,this)">Zone 3</button>
+      <button class="zf" onclick="setOvZone(4,this)">Zone 4</button>
+      <button class="zf" onclick="setOvZone(5,this)">Zone 5</button>
+      <button class="zf" onclick="setOvZone(6,this)">Zone 6</button>
+      <button class="zf" onclick="setOvZone(7,this)">Zone 7</button>
+      <button class="zf" onclick="setOvZone(8,this)">Zone 8</button>
+    </div>
+    <div class="panel" style="padding-top:6px">
+      <div class="stats">
+        <div class="stat"><div class="stat-num" id="s-tot">86</div><div class="stat-lbl">posten</div></div>
+        <div class="stat"><div class="stat-num" id="s-on">0</div><div class="stat-lbl">online</div></div>
+        <div class="stat"><div class="stat-num" id="s-post">0</div><div class="stat-lbl">op post</div></div>
+        <div class="stat"><div class="stat-num" id="s-leeg">86</div><div class="stat-lbl">leeg</div></div>
+      </div>
+      <div id="ov-list"></div>
+    </div>
+  </div>
+
+  <!-- SCHEMA TAB -->
+  <div id="v-schema" class="view">
+    <div class="panel">
+      <div style="font-size:13px;font-weight:600;margin-bottom:10px">Doorkomstschema Middle Distance</div>
+      <div id="schema-list"></div>
+      <div class="card" style="margin-top:10px;font-size:12px;color:var(--text2)">
+        <div style="font-weight:600;color:var(--text);margin-bottom:6px">Tijden Middle Distance</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+          <span>Start zwemmen:</span><span style="font-weight:500">08:00</span>
+          <span>Snelste finish:</span><span style="font-weight:500">11:43</span>
+          <span>Langzaamste finish:</span><span style="font-weight:500">16:30</span>
+          <span>Ringvaart vrij:</span><span style="font-weight:500">12:45</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, set, onValue, remove, onDisconnect } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+// ============================================================
+// FIREBASE CONFIG — vul hier jouw eigen config in na stap 3
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDTzChGyTKXqxNXAKeQpiEgxnUqkF3sw8A",
+  authDomain: "dts-hlmrmeer-2026.firebaseapp.com",
+  databaseURL: "https://dts-hlmrmeer-2026-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "dts-hlmrmeer-2026",
+  storageBucket: "dts-hlmrmeer-2026.firebasestorage.app",
+  messagingSenderId: "858694494124",
+  appId: "1:858694494124:web:b90cc1d45c3f8c5632bc09"
+};
+// ============================================================
+
+const POSTEN = [
+  {id:1,zone:1,naam:"Uitgang wisselzone",straat:"Wisselzone Papa Beach",lat:52.3089,lng:4.6872,type:"er",km:0},
+  {id:2,zone:1,naam:"IJweg/Adrianehoeve kruising",straat:"IJweg",lat:52.3062,lng:4.7135,type:"vr",km:5},
+  {id:3,zone:1,naam:"IJweg – Pad om de Noord",straat:"IJweg kruizing",lat:52.3048,lng:4.7168,type:"vr",km:5.5},
+  {id:4,zone:1,naam:"Hoofdweg zuidzijde afsluiting",straat:"Hoofdweg",lat:52.3172,lng:4.7190,type:"vr",km:8},
+  {id:5,zone:1,naam:"Hoofdweg stoplichten radartoren",straat:"Hoofdweg",lat:52.3195,lng:4.7220,type:"vr",km:9},
+  {id:6,zone:1,naam:"Hoofdweg keerpunt fietsers",straat:"Hoofdweg parallel A5",lat:52.3115,lng:4.6980,type:"vr",km:7.5},
+  {id:7,zone:2,naam:"IJweg kruizing Vijfhuizerweg",straat:"IJweg/Vijfhuizerweg",lat:52.3050,lng:4.7050,type:"er",km:14},
+  {id:8,zone:2,naam:"U-bocht langs polderbaan",straat:"Polderbaan",lat:52.3200,lng:4.7300,type:"er",km:17},
+  {id:9,zone:2,naam:"Vijfhuizerweg (na afrit N205)",straat:"Vijfhuizerweg",lat:52.3120,lng:4.7010,type:"vr",km:19},
+  {id:10,zone:2,naam:"Vijfhuizerweg kruizing IJweg",straat:"Vijfhuizerweg/IJweg",lat:52.3095,lng:4.7020,type:"er",km:22},
+  {id:11,zone:3,naam:"De Klugt",straat:"De Klugt",lat:52.3058,lng:4.6710,type:"vr",km:24},
+  {id:12,zone:3,naam:"Vijfhuizerbrug",straat:"Vijfhuizerdijk",lat:52.2980,lng:4.6620,type:"vr",km:26},
+  {id:13,zone:3,naam:"Yserinckweg",straat:"Yserinckweg nr.140",lat:52.2920,lng:4.6580,type:"vr",km:27},
+  {id:14,zone:3,naam:"Afrit Schipholweg",straat:"Schipholweg",lat:52.2890,lng:4.6650,type:"vr",km:28},
+  {id:15,zone:3,naam:"Vijfhuizerdijk / Vijfhuizerdijk",straat:"Vijfhuizerdijk",lat:52.2860,lng:4.6700,type:"vr",km:29},
+  {id:16,zone:3,naam:"Spaarnwouderweg (De Liede)",straat:"Spaarnwouderweg",lat:52.3420,lng:4.6980,type:"vr",km:31},
+  {id:17,zone:3,naam:"Kromme Spieringweg",straat:"Kromme Spieringweg",lat:52.3500,lng:4.7050,type:"er",km:32},
+  {id:18,zone:3,naam:"Kinheim / Zwanenburgerdijk",straat:"Kinheim",lat:52.3560,lng:4.7140,type:"vr",km:33},
+  {id:19,zone:3,naam:"Weerenbrug (Halfweg)",straat:"Zwanenburgerdijk",lat:52.3620,lng:4.7200,type:"er",km:34},
+  {id:20,zone:4,naam:"Veneweg",straat:"Veneweg",lat:52.3658,lng:4.7180,type:"vr",km:35.5},
+  {id:21,zone:4,naam:"Bietenbrug",straat:"Bietenbrug",lat:52.3700,lng:4.7120,type:"vr",km:36},
+  {id:22,zone:4,naam:"Domineeslaan",straat:"Domineeslaan",lat:52.3720,lng:4.7090,type:"vr",km:36.5},
+  {id:23,zone:4,naam:"Lindenlaan",straat:"Lindenlaan",lat:52.3748,lng:4.7070,type:"vr",km:37},
+  {id:24,zone:4,naam:"Kerkhoflaan",straat:"Kerkhoflaan",lat:52.3765,lng:4.7050,type:"vr",km:37.2},
+  {id:25,zone:4,naam:"Brug Halfweg (Nassaustraat)",straat:"O. Nassaustraat",lat:52.3788,lng:4.7020,type:"vr",km:37.5},
+  {id:26,zone:4,naam:"Iepenlaan",straat:"Iepenlaan",lat:52.3810,lng:4.7000,type:"er",km:38},
+  {id:27,zone:4,naam:"Essenlaan",straat:"Essenlaan",lat:52.3830,lng:4.6980,type:"er",km:38.2},
+  {id:28,zone:4,naam:"IJweg (Lijnden)",straat:"IJweg nr.1c",lat:52.3580,lng:4.7310,type:"er",km:39},
+  {id:29,zone:4,naam:"Lijnderdijk en fietsbrug",straat:"Lijnderdijk",lat:52.3530,lng:4.7380,type:"er",km:39.5},
+  {id:30,zone:4,naam:"Raasdorperweg",straat:"Raasdorperweg",lat:52.3495,lng:4.7430,type:"er",km:40},
+  {id:31,zone:4,naam:"Hoofdweg 1 Badhoevedorp",straat:"Hoofdweg nr.9",lat:52.3420,lng:4.7480,type:"vr",km:40.5},
+  {id:32,zone:4,naam:"Hoofdweg 2 Badhoevedorp",straat:"Hoofdweg nr.2",lat:52.3395,lng:4.7510,type:"vr",km:41},
+  {id:33,zone:4,naam:"Akerdijk zijweg",straat:"Akerdijkzijweg",lat:52.3360,lng:4.7550,type:"er",km:41.2},
+  {id:34,zone:4,naam:"Kamerlingh Onneslaan",straat:"Kamerlingh Onneslaan",lat:52.3330,lng:4.7590,type:"vr",km:41.5},
+  {id:35,zone:4,naam:"Sloterweg",straat:"Sloterweg nr.1a",lat:52.3308,lng:4.7620,type:"vr",km:41.8},
+  {id:36,zone:4,naam:"Nieuwemeerdijk / Aidstation 1",straat:"Nieuwemeerdijk",lat:52.3280,lng:4.7650,type:"er",km:42},
+  {id:37,zone:4,naam:"Sloterbrug / Blauwe brug ★",straat:"Sloterbrug Badhoevedorp",lat:52.3255,lng:4.7700,type:"vr",km:42.5},
+  {id:38,zone:4,naam:"Toevluchtstraat",straat:"Toevluchtstraat",lat:52.3230,lng:4.7720,type:"vr",km:43},
+  {id:39,zone:4,naam:"Rijstvogelstraat",straat:"Rijstvogelstraat",lat:52.3210,lng:4.7740,type:"vr",km:43.3},
+  {id:40,zone:4,naam:"AVIA / Meidoornweg",straat:"Meidoornweg",lat:52.3180,lng:4.7760,type:"vr",km:43.8},
+  {id:41,zone:4,naam:"Afrit A9",straat:"Afrit A9",lat:52.3100,lng:4.7850,type:"vr",km:45},
+  {id:42,zone:5,naam:"Fietspad brug Schipholweg",straat:"Schipholweg / A-bos",lat:52.3068,lng:4.7810,type:"er",km:45.5},
+  {id:43,zone:5,naam:"Oversteek Nieuwe Meerlaan",straat:"Nieuwe Meerlaan",lat:52.2980,lng:4.7780,type:"er",km:47},
+  {id:44,zone:5,naam:"Klimopbrug (Burg. Colijnweg)",straat:"Klimopbrug",lat:52.2920,lng:4.7720,type:"er",km:48},
+  {id:45,zone:5,naam:"Rotonde Bosrandweg",straat:"Bosrandweg rotonde",lat:52.2860,lng:4.7680,type:"vr",km:49},
+  {id:46,zone:5,naam:"Bosrandbrug ★",straat:"Bosrandbrug",lat:52.2820,lng:4.7650,type:"vr",km:50},
+  {id:47,zone:5,naam:"Fokkerweg / Schipholdijk",straat:"Schipholdijk",lat:52.2750,lng:4.7600,type:"vr",km:51},
+  {id:48,zone:5,naam:"Oude Meerweg",straat:"Oude Meerweg",lat:52.2700,lng:4.7560,type:"vr",km:51.5},
+  {id:49,zone:5,naam:"Capronilaan (paaltjes)",straat:"Capronilaan",lat:52.2650,lng:4.7510,type:"er",km:52},
+  {id:50,zone:5,naam:"Boeingavenue",straat:"Boeingavenue",lat:52.2620,lng:4.7480,type:"vr",km:52.5},
+  {id:51,zone:5,naam:"Aalsmeerderbrug (onderdoor)",straat:"Aalsmeerderbrug",lat:52.2580,lng:4.7430,type:"er",km:53},
+  {id:52,zone:5,naam:"Aarbergerweg",straat:"Aarbergerweg",lat:52.2540,lng:4.7390,type:"vr",km:54.5},
+  {id:53,zone:6,naam:"Verremeer",straat:"Verremeer",lat:52.2480,lng:4.7250,type:"vr",km:55},
+  {id:54,zone:6,naam:"Schouwstraat",straat:"Schouwstraat",lat:52.2430,lng:4.7180,type:"vr",km:56},
+  {id:55,zone:6,naam:"Bennebroekerweg",straat:"Bennebroekerweg nr.5",lat:52.2380,lng:4.7120,type:"vr",km:56.5},
+  {id:56,zone:6,naam:"Kleine Poellaan",straat:"Kleine Poellaan",lat:52.2320,lng:4.7050,type:"vr",km:57},
+  {id:57,zone:6,naam:"Grote Poellaan",straat:"Grote Poellaan",lat:52.2270,lng:4.6990,type:"vr",km:57.5},
+  {id:58,zone:6,naam:"Oude Vennepweg (Burgerveen)",straat:"Oude Vennepweg",lat:52.2220,lng:4.6920,type:"vr",km:58},
+  {id:59,zone:6,naam:"Leimuiderbrug ★",straat:"Leimuiderdijk",lat:52.2160,lng:4.6840,type:"vr",km:59},
+  {id:60,zone:6,naam:"Leimuiderdijk N-weg",straat:"Leimuiderdijk N207",lat:52.2100,lng:4.6780,type:"er",km:60},
+  {id:61,zone:6,naam:"Lisserweg",straat:"Lisserweg",lat:52.2060,lng:4.6730,type:"vr",km:61},
+  {id:62,zone:6,naam:"Weteringbrug (oversteek)",straat:"Weteringweg",lat:52.2010,lng:4.6670,type:"er",km:62},
+  {id:63,zone:6,naam:"Fietspad overgang A4",straat:"A4 overgang",lat:52.1980,lng:4.6640,type:"er",km:62.5},
+  {id:64,zone:6,naam:"Brug bij Vredebrug",straat:"Vredebrug",lat:52.1940,lng:4.6610,type:"vr",km:63.5},
+  {id:65,zone:6,naam:"Kaagweg (einde zone 6)",straat:"Kaagweg",lat:52.1910,lng:4.6580,type:"vr",km:65},
+  {id:66,zone:7,naam:"Dr. Heijelaan",straat:"Dr Heijelaan",lat:52.1880,lng:4.6530,type:"er",km:66},
+  {id:67,zone:7,naam:"Buitenkaag A",straat:"Buitenkaag",lat:52.1820,lng:4.6480,type:"er",km:67},
+  {id:68,zone:7,naam:"Buitenkaag B",straat:"Buitenkaag",lat:52.1780,lng:4.6440,type:"er",km:67.5},
+  {id:69,zone:7,naam:"Hoofdweg Kaag",straat:"Hoofdweg Kaag",lat:52.1720,lng:4.6380,type:"vr",km:68.5},
+  {id:70,zone:7,naam:"Lisserdijkje",straat:"Lisserdijkje",lat:52.1680,lng:4.6330,type:"er",km:69},
+  {id:71,zone:7,naam:"Turfspoor",straat:"Turfspoor nr.271a",lat:52.1620,lng:4.6260,type:"er",km:70},
+  {id:72,zone:7,naam:"Kruisbaak",straat:"Kruisbaak nr.1",lat:52.1570,lng:4.6210,type:"vr",km:71},
+  {id:73,zone:7,naam:"Lisserbrug ★",straat:"Lisserbrug",lat:52.2100,lng:4.5980,type:"vr",km:72},
+  {id:74,zone:7,naam:"Lisserweg (na Lisserbrug)",straat:"Lisserweg",lat:52.2140,lng:4.5950,type:"vr",km:73},
+  {id:75,zone:8,naam:"Elsbroekerbrug (onderdoor)",straat:"Elsbroekerbrug",lat:52.2280,lng:4.5890,type:"er",km:75},
+  {id:76,zone:8,naam:"Hillegommerdijk",straat:"Hillegommerdijk",lat:52.2350,lng:4.5870,type:"er",km:76},
+  {id:77,zone:8,naam:"Venneperweg (Beinsdorp)",straat:"Venneperweg",lat:52.2420,lng:4.5920,type:"vr",km:77},
+  {id:78,zone:8,naam:"Hillegommerbrug",straat:"Hillegommerbrug",lat:52.2490,lng:4.5960,type:"vr",km:78},
+  {id:79,zone:8,naam:"Spieringweg",straat:"Spieringweg",lat:52.2560,lng:4.6020,type:"vr",km:79},
+  {id:80,zone:8,naam:"Bennebroekerweg (Zwaanshoek)",straat:"Bennebroekerweg",lat:52.2630,lng:4.6090,type:"vr",km:80},
+  {id:81,zone:8,naam:"Bennebroekerbrug",straat:"Bennebroekerbrug",lat:52.2700,lng:4.6160,type:"er",km:81},
+  {id:82,zone:8,naam:"Spaarneweg",straat:"Spaarneweg",lat:52.2780,lng:4.6240,type:"vr",km:82},
+  {id:83,zone:8,naam:"Oude Kruisweg",straat:"Oude Kruisweg",lat:52.2850,lng:4.6320,type:"vr",km:83},
+  {id:84,zone:8,naam:"Cruquiusbrug (fietsonderdoorgang)",straat:"Cruquiusbrug",lat:52.2920,lng:4.6400,type:"er",km:84.5},
+  {id:85,zone:8,naam:"Cruquiusdijk (4x crew)",straat:"Cruquiusdijk",lat:52.2980,lng:4.6480,type:"er",km:85.5},
+  {id:86,zone:8,naam:"Cruquiusdijk fietspad ↩ start",straat:"Cruquiusdijk/Liniepad",lat:52.3020,lng:4.6550,type:"er",km:86.5},
+];
+
+const ZONE_COLORS = ['','#E24B4A','#D85A30','#BA7517','#639922','#1D9E75','#185FA5','#7F77DD','#D4537E'];
+const TYPE_ICON = {vr:'🚦',er:'📋',co:'📡',mo:'🏍️'};
+const TYPE_LABEL = {vr:'Verkeersregelaar',er:'Eventregelaar',co:'Coördinator',mo:'Motorbegeleider'};
+const ON_POST_M = 60;
+const SCHEMA = [
+  {zone:1,loc:"Start/Wisselzone (km 0)",first:"08:30",last:"13:15",vrij:"na laatste Sprint"},
+  {zone:2,loc:"IJweg (km 14)",first:"08:50",last:"13:25",vrij:"na laatste Sprint"},
+  {zone:3,loc:"Liniepad / Vijfhuizerdijk (km 23–34)",first:"09:04",last:"10:22",vrij:"10:30"},
+  {zone:4,loc:"Halfweg – Badhoevedorp (km 35–45)",first:"09:18",last:"10:48",vrij:"11:00"},
+  {zone:5,loc:"Schiphol – Rijsenhout (km 45–55)",first:"09:32",last:"11:13",vrij:"11:15"},
+  {zone:6,loc:"Rijsenhout – Kaagweg (km 55–65)",first:"09:45",last:"11:38",vrij:"12:00"},
+  {zone:7,loc:"Kaag – Lisserbrug (km 65–75)",first:"10:00",last:"12:06",vrij:"12:15"},
+  {zone:8,loc:"Hillegom – Cruquius (km 75–86.5)",first:"10:14",last:"12:39",vrij:"12:45"},
+];
+
+// State
+let db, dbRef;
+let myId = null;
+let gpsWatch = null;
+let liveData = {}; // {id: {naam, rol, postId, lat, lng, status, dist}}
+let mapCoord = null, mapMw = null;
+let postLayer = null, mwLayer = null;
+let myMarkerMw = null;
+let mapZoneFilter = 0, ovZoneFilter = 0;
+
+// ---- Firebase init ----
+try {
+  const app = initializeApp(firebaseConfig);
+  db = getDatabase(app);
+  dbRef = ref(db, 'medewerkers');
+
+  // Listen to all medewerkers in realtime
+  onValue(dbRef, snapshot => {
+    liveData = snapshot.val() || {};
+    updateAll();
+  });
+
+  document.getElementById('loading').classList.add('hidden');
+  document.getElementById('app').style.display = 'flex';
+} catch(e) {
+  document.getElementById('loading').innerHTML = `
+    <div style="padding:24px;max-width:320px;text-align:center">
+      <div style="font-size:16px;font-weight:600;margin-bottom:8px;color:#E24B4A">Firebase niet geconfigureerd</div>
+      <div style="font-size:13px;color:#5F5E5A;line-height:1.6">Volg de instructies in <strong>INSTALLATIE.md</strong> om jouw Firebase project in te stellen. Vul daarna de config in in <strong>index.html</strong>.</div>
+    </div>`;
+}
+
+// ---- Post select filter ----
+function filterPostsByZone() {
+  const z = parseInt(document.getElementById('inp-zone').value) || 0;
+  const sel = document.getElementById('inp-post');
+  sel.innerHTML = '<option value="">— Selecteer post —</option>';
+  const list = z ? POSTEN.filter(p => p.zone === z) : POSTEN;
+  list.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = `P${p.id} · Z${p.zone} · km${p.km} – ${p.naam}`;
+    sel.appendChild(o);
+  });
+}
+window.filterPostsByZone = filterPostsByZone;
+filterPostsByZone();
+
+// ---- Haversine ----
+function haversine(a,b,c,d){
+  const R=6371000,dL=(c-a)*Math.PI/180,dl=(d-b)*Math.PI/180;
+  const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dl/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+
+// ---- Start medewerker ----
+window.startMedewerker = function() {
+  const naam = document.getElementById('inp-naam').value.trim();
+  const rol = document.getElementById('inp-rol').value;
+  const postId = parseInt(document.getElementById('inp-post').value);
+  if (!naam || !rol || !postId) { alert('Vul alle velden in.'); return; }
+  const post = POSTEN.find(p => p.id === postId);
+
+  myId = 'mw_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+  const mwRef = ref(db, 'medewerkers/' + myId);
+
+  const data = { naam, rol, postId, lat: null, lng: null, status: 'connecting', ts: Date.now() };
+  set(mwRef, data);
+  // Auto-remove on disconnect
+  onDisconnect(mwRef).remove();
+
+  document.getElementById('mw-login').style.display = 'none';
+  document.getElementById('mw-status').style.display = 'block';
+  document.getElementById('mw-naam-disp').textContent = naam;
+  document.getElementById('mw-rol-disp').textContent = `${TYPE_ICON[rol]} ${TYPE_LABEL[rol]}`;
+  document.getElementById('mw-post-disp').textContent = `P${post.id} – ${post.naam}`;
+  document.getElementById('mw-zone-disp').textContent = `Zone ${post.zone}`;
+  document.getElementById('mw-km-disp').textContent = `km ${post.km}`;
+  document.getElementById('mw-badge-disp').innerHTML = '<span class="badge b-way">Onderweg</span>';
+  document.getElementById('mw-alert').className = 'alert alert-info';
+  document.getElementById('mw-alert').innerHTML = '<i class="ti ti-info-circle"></i> GPS opgestart — toestemming gevraagd...';
+
+  // Map status bar
+  document.getElementById('map-status-bar').classList.remove('hidden');
+  document.getElementById('map-status-naam').textContent = naam;
+
+  if (!navigator.geolocation) { startSim(post); return; }
+  gpsWatch = navigator.geolocation.watchPosition(
+    pos => updatePos(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, post),
+    () => startSim(post),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 4000 }
+  );
+};
+
+function startSim(post) {
+  document.getElementById('mw-alert').className = 'alert alert-warn';
+  document.getElementById('mw-alert').innerHTML = '<i class="ti ti-alert-triangle"></i> GPS niet beschikbaar – demo simulatie actief.';
+  let step = 0;
+  const sLat = post.lat + 0.012 + (Math.random()-.5)*.005;
+  const sLng = post.lng - 0.010 + (Math.random()-.5)*.005;
+  const iv = setInterval(() => {
+    if (!myId) { clearInterval(iv); return; }
+    const t = Math.min(step/50, 1);
+    const e = t<.5 ? 2*t*t : 1-(-2*t+2)**2/2;
+    updatePos(
+      sLat + (post.lat-sLat)*e + (Math.random()-.5)*.0005,
+      sLng + (post.lng-sLng)*e + (Math.random()-.5)*.0005,
+      15, post
+    );
+    step++;
+    if (step > 60) clearInterval(iv);
+  }, 2500);
+}
+
+function updatePos(lat, lng, acc, post) {
+  const dist = Math.round(haversine(lat, lng, post.lat, post.lng));
+  const onPost = dist <= ON_POST_M;
+  const status = onPost ? 'onpost' : 'moving';
+
+  // Write to Firebase
+  set(ref(db, 'medewerkers/' + myId), {
+    naam: document.getElementById('mw-naam-disp').textContent,
+    rol: document.getElementById('inp-rol').value,
+    postId: post.id,
+    lat, lng, dist, status, ts: Date.now()
+  });
+
+  document.getElementById('mw-dist-disp').textContent = dist + 'm';
+  document.getElementById('mw-acc-disp').textContent = '±' + Math.round(acc||0) + 'm';
+  document.getElementById('mw-badge-disp').innerHTML = onPost
+    ? '<span class="badge b-post">Op post</span>'
+    : '<span class="badge b-way">Onderweg</span>';
+  const al = document.getElementById('mw-alert');
+  if (onPost) {
+    al.className = 'alert alert-ok';
+    al.innerHTML = '<i class="ti ti-circle-check"></i> Je staat op je post! Zichtbaar voor coördinator.';
+  } else {
+    al.className = 'alert alert-info';
+    al.innerHTML = `<i class="ti ti-navigation"></i> Onderweg naar post – nog <strong>${dist}m</strong>`;
+  }
+
+  // Mini map
+  initMiniMap(lat, lng, post.lat, post.lng);
+
+  // Map status bar
+  document.getElementById('map-status-badge').innerHTML = onPost
+    ? '<span class="badge b-post">Op post</span>'
+    : '<span class="badge b-way">Onderweg</span>';
+  document.getElementById('map-status-detail').textContent = `P${post.id} – ${post.naam} · ${dist}m`;
+}
+
+function initMiniMap(lat, lng, pLat, pLng) {
+  const container = document.getElementById('mw-mini-map');
+  if (!mapMw) {
+    mapMw = L.map('mw-mini-map').setView([lat, lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OSM', maxZoom:18}).addTo(mapMw);
+    L.circle([pLat, pLng], {radius: ON_POST_M, color:'#185FA5', fillColor:'#185FA5', fillOpacity:.12, weight:1}).addTo(mapMw);
+    const pIcon = L.divIcon({html:`<div style="background:#185FA5;border-radius:50%;width:20px;height:20px;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;font-weight:700">P</div>`,className:'',iconSize:[20,20],iconAnchor:[10,10]});
+    L.marker([pLat, pLng], {icon: pIcon}).addTo(mapMw);
+  }
+  const myIcon = L.divIcon({html:`<div style="background:#E24B4A;border-radius:50%;width:14px;height:14px;border:2px solid #fff"></div>`,className:'',iconSize:[14,14],iconAnchor:[7,7]});
+  if (!myMarkerMw) {
+    myMarkerMw = L.marker([lat, lng], {icon: myIcon}).addTo(mapMw);
+  } else {
+    myMarkerMw.setLatLng([lat, lng]).setIcon(myIcon);
+    mapMw.setView([lat, lng]);
+  }
+}
+
+window.stopMedewerker = function() {
+  if (gpsWatch) navigator.geolocation.clearWatch(gpsWatch);
+  if (myId) remove(ref(db, 'medewerkers/' + myId));
+  myId = null; gpsWatch = null; myMarkerMw = null; mapMw = null;
+  document.getElementById('mw-login').style.display = 'block';
+  document.getElementById('mw-status').style.display = 'none';
+  document.getElementById('mw-mini-map').innerHTML = '';
+  document.getElementById('map-status-bar').classList.add('hidden');
+};
+
+// ---- Coordinator map ----
+function initCoordMap() {
+  if (mapCoord) return;
+  mapCoord = L.map('map').setView([52.270, 4.680], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap', maxZoom:18}).addTo(mapCoord);
+  postLayer = L.layerGroup().addTo(mapCoord);
+  mwLayer = L.layerGroup().addTo(mapCoord);
+  const route = [[52.3089,4.6872],[52.3062,4.7135],[52.3200,4.7300],[52.3172,4.7190],[52.3620,4.7200],[52.3788,4.7020],[52.3830,4.6980],[52.3580,4.7310],[52.3530,4.7380],[52.3255,4.7700],[52.3100,4.7850],[52.3068,4.7810],[52.2820,4.7650],[52.2580,4.7430],[52.2480,4.7250],[52.2160,4.6840],[52.1910,4.6580],[52.1720,4.6380],[52.1570,4.6210],[52.2100,4.5980],[52.2280,4.5890],[52.2700,4.6160],[52.2920,4.6400],[52.3020,4.6550],[52.3089,4.6872]];
+  L.polyline(route, {color:'#E24B4A', weight:3, opacity:.7, dashArray:'10,5'}).addTo(mapCoord);
+  renderMapPosts();
+}
+
+function renderMapPosts() {
+  if (!postLayer) return;
+  postLayer.clearLayers();
+  const list = mapZoneFilter ? POSTEN.filter(p => p.zone === mapZoneFilter) : POSTEN;
+  list.forEach(p => {
+    const mw = Object.values(liveData).find(m => m.postId === p.id);
+    const col = mw ? (mw.status === 'onpost' ? '#185FA5' : '#BA7517') : '#888780';
+    const zCol = ZONE_COLORS[p.zone];
+    const icon = L.divIcon({
+      html: `<div style="background:${col};color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;border:2px solid ${zCol}">${p.id}</div>`,
+      className:'', iconSize:[22,22], iconAnchor:[11,11]
+    });
+    const mk = L.marker([p.lat, p.lng], {icon}).addTo(postLayer);
+    mk.bindPopup(`<strong>P${p.id} – ${p.naam}</strong><br>Zone ${p.zone} · km ${p.km}<br>${TYPE_ICON[p.type]} ${TYPE_LABEL[p.type]}<br>${mw ? `<b style="color:#185FA5">${mw.naam}</b> – ${mw.status==='onpost'?'✅ Op post':'🔶 Onderweg ('+mw.dist+'m)'}` : '⬜ Niet bezet'}`);
+  });
+
+  mwLayer && mwLayer.clearLayers();
+  Object.values(liveData).forEach(mw => {
+    if (!mw.lat) return;
+    const col = mw.status === 'onpost' ? '#185FA5' : '#BA7517';
+    const icon = L.divIcon({
+      html: `<div style="background:${col};color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:8px;border:2px solid #fff;font-weight:700">${mw.naam.slice(0,2).toUpperCase()}</div>`,
+      className:'', iconSize:[20,20], iconAnchor:[10,10], zIndexOffset:1000
+    });
+    const mk = L.marker([mw.lat, mw.lng], {icon}).addTo(mwLayer);
+    mk.bindPopup(`<strong>${mw.naam}</strong><br>${TYPE_ICON[mw.rol]} ${TYPE_LABEL[mw.rol]}<br>Post P${mw.postId}<br>${mw.dist!=null ? mw.dist+'m van post':''}`);
+  });
+}
+
+window.setMapZone = function(z, btn) {
+  mapZoneFilter = z;
+  document.querySelectorAll('#map-zone-bar .zf').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderMapPosts();
+  if (mapCoord && z) {
+    const pts = POSTEN.filter(p => p.zone === z);
+    if (pts.length) mapCoord.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng])), {padding:[30,30]});
+  } else if (mapCoord) {
+    mapCoord.setView([52.270, 4.680], 11);
+  }
+};
+
+// ---- Overview ----
+window.setOvZone = function(z, btn) {
+  ovZoneFilter = z;
+  document.querySelectorAll('#v-ov .zf').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderOv();
+};
+
+function renderOv() {
+  const list = ovZoneFilter ? POSTEN.filter(p => p.zone === ovZoneFilter) : POSTEN;
+  const mwArr = Object.values(liveData);
+  let html = '', curZone = 0;
+  list.forEach(p => {
+    if (p.zone !== curZone) {
+      curZone = p.zone;
+      const zoneMw = mwArr.filter(m => POSTEN.find(x=>x.id===m.postId)?.zone === p.zone);
+      const zoneOnPost = zoneMw.filter(m=>m.status==='onpost').length;
+      html += `<div class="zone-header" style="color:${ZONE_COLORS[p.zone]}">Zone ${p.zone} &nbsp;·&nbsp; ${zoneOnPost}/${POSTEN.filter(x=>x.zone===p.zone).length} bezet</div>`;
+    }
+    const mw = mwArr.find(m => m.postId === p.id);
+    const badge = mw
+      ? (mw.status==='onpost'?'<span class="badge b-post">Op post</span>':'<span class="badge b-way">Onderweg</span>')
+      : '<span class="badge b-off">Leeg</span>';
+    html += `<div class="post-row">
+      <div style="flex:1;min-width:0;overflow:hidden">
+        <span style="font-weight:600">P${p.id}</span>
+        <span style="color:var(--text2);font-size:12px"> ${p.naam}</span>
+        ${mw?`<div style="font-size:11px;color:var(--text2)">${mw.naam} · ${TYPE_ICON[mw.rol]} ${mw.dist!=null?'· '+mw.dist+'m':''}</div>`:''}
+      </div>
+      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
+        <span style="font-size:12px">${TYPE_ICON[p.type]}</span>${badge}
+      </div>
+    </div>`;
+  });
+  document.getElementById('ov-list').innerHTML = html;
+
+  const all = Object.values(liveData);
+  document.getElementById('s-on').textContent = all.length;
+  document.getElementById('s-post').textContent = all.filter(m=>m.status==='onpost').length;
+  document.getElementById('s-leeg').textContent = POSTEN.filter(p=>!all.find(m=>m.postId===p.id)).length;
+}
+
+function renderSchema() {
+  document.getElementById('schema-list').innerHTML = SCHEMA.map(s => `
+    <div class="schema-row" style="border-left-color:${ZONE_COLORS[s.zone]}">
+      <div style="font-size:13px;font-weight:600">Zone ${s.zone} – ${s.loc}</div>
+      <div class="times">
+        <span>▶ Eerste: <strong>${s.first}</strong></span>
+        <span>⏹ Laatste: <strong>${s.last}</strong></span>
+        <span>✅ Vrij: <strong>${s.vrij}</strong></span>
+      </div>
+    </div>`).join('');
+}
+
+// ---- Update all UI ----
+function updateAll() {
+  renderMapPosts();
+  renderOv();
+}
+
+// ---- Tab switching ----
+window.switchTab = function(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.view, .view-map').forEach(v => { v.classList.remove('active'); });
+  btn.classList.add('active');
+  document.getElementById('v-' + name).classList.add('active');
+  if (name === 'kaart') {
+    setTimeout(() => { initCoordMap(); mapCoord && mapCoord.invalidateSize(); renderMapPosts(); }, 80);
+  }
+  if (name === 'schema') renderSchema();
+};
+
+window.switchToMapAndZoom = function() {
+  const mw = liveData[myId];
+  if (mw && mw.lat) {
+    switchTab('kaart', document.querySelectorAll('.tab')[1]);
+    setTimeout(() => { mapCoord && mapCoord.setView([mw.lat, mw.lng], 16); }, 200);
+  }
+};
+
+renderSchema();
+</script>
+</body>
+</html>
